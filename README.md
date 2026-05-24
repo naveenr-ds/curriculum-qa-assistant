@@ -310,5 +310,5 @@ MIT
 
 ## 🙋 Author
 
-Built as a portfolio project demonstrating end-to-end LLM fine-tuning, evaluation,
+End-to-End LLM fine-tuning, evaluation,
 quantization, and deployment for educational Q&A use cases.
