@@ -1,0 +1,11 @@
+__pycache__
+*.pyc
+.env
+data/
+models/
+outputs/
+wandb/
+*.egg-info
+.DS_Store
+*.bin
+*.safetensors

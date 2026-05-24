@@ -1,0 +1,104 @@
+version: "3.9"
+
+services:
+
+  # ── Training job (run once, exits when done) ──────────────────────────────
+  trainer:
+    build:
+      context: .
+      dockerfile: Dockerfile.train
+    image: curriculum-qa-trainer
+    container_name: curriculum-trainer
+    env_file: .env
+    volumes:
+      - ./data:/app/data
+      - ./models:/app/models
+      - ./outputs:/app/outputs
+      - huggingface-cache:/root/.cache/huggingface
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    profiles:
+      - train    # only runs with: docker compose --profile train up
+
+  # ── Quantization job (run after trainer) ──────────────────────────────────
+  quantizer:
+    build:
+      context: .
+      dockerfile: Dockerfile.train
+    image: curriculum-qa-trainer
+    container_name: curriculum-quantizer
+    command: python scripts/quantize.py
+    env_file: .env
+    volumes:
+      - ./models:/app/models
+      - ./outputs:/app/outputs
+      - huggingface-cache:/root/.cache/huggingface
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    profiles:
+      - quantize
+
+  # ── Evaluation job ─────────────────────────────────────────────────────────
+  evaluator:
+    build:
+      context: .
+      dockerfile: Dockerfile.train
+    image: curriculum-qa-trainer
+    container_name: curriculum-evaluator
+    command: python scripts/evaluate.py --output-file /app/outputs/eval_results.json
+    env_file: .env
+    volumes:
+      - ./data:/app/data
+      - ./models:/app/models
+      - ./outputs:/app/outputs
+      - huggingface-cache:/root/.cache/huggingface
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    profiles:
+      - evaluate
+
+  # ── Inference API (always-on) ──────────────────────────────────────────────
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: curriculum-qa-api
+    container_name: curriculum-api
+    env_file: .env
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./models:/app/models:ro
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 90s
+    restart: unless-stopped
+
+volumes:
+  huggingface-cache:
+    name: hf-model-cache
